@@ -2,7 +2,7 @@
 
 **Checks whether AI assistants such as ChatGPT, Perplexity and Claude can find, read and quote a website, and generates the files needed to fix what is missing.**
 
-> Built with AI coding agents (Google Antigravity) under my direction. / Benim yönlendirmemle YZ kod ajanlarıyla (Google Antigravity) geliştirildi.
+> Built with AI coding agents (Google Antigravity, Claude Code) under my direction. / Benim yönlendirmemle YZ kod ajanlarıyla (Google Antigravity, Claude Code) geliştirildi.
 
 ![CiteGrid audit report for nightweft.app: score 98/100 with a breakdown of six checks and a table of AI crawlers](docs/citegrid-report.webp)
 *Audit report for my own website, nightweft.app (local run, December 2026). Left: the six scored areas. Right: which AI crawlers the site allows.*
