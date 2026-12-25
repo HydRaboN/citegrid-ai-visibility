@@ -17,7 +17,7 @@ const GUIDE_SPECS = [
     category: 'E-Commerce',
     presetHint: 'ecommerce-blocked',
     summary: 'Configure Shopify robots.txt.liquid and Product Offer JSON-LD so AI shopping assistants quote accurate prices and stock.',
-    codeSnippet: `# robots.txt.liquid override\nUser-agent: OAI-SearchBot\nAllow: /\nUser-agent: PerplexityBot\nAllow: /`,
+    codeSnippet: `# robots.txt.liquid override\nUser-agent: OAI-SearchBot\nUser-agent: PerplexityBot\nAllow: /\n# Repeat your "*" Disallow rules here; a named group replaces them:\nDisallow: /cart\nDisallow: /checkout`,
     checklist: ['Check robots.txt.liquid for accidental AI search disallow rules.', 'Include price, priceCurrency, and availability inside Offer JSON-LD.', 'Expose shipping and warranty thresholds in plain text tables.'],
   },
   {
@@ -27,7 +27,7 @@ const GUIDE_SPECS = [
     presetHint: 'local-clinic',
     summary: 'Publish clean /llms.txt, /robots.txt, and valid @id-linked Schema.org JSON-LD on WordPress with zero performance tax.',
     codeSnippet: `# Apache/Nginx public_html/llms.txt\n# Brand Name\n> Concise 1-sentence value proposition.\n\n## Services\n- [Pricing](https://example.com/pricing): Transparent rates`,
-    checklist: ['Audit existing SEO plugins for duplicate or broken JSON-LD blocks.', 'Add explicit OAI-SearchBot and Claude-SearchBot Allow rules.', 'Include dateModified on evergreen service pages.'],
+    checklist: ['Audit existing SEO plugins for duplicate or broken JSON-LD blocks.', 'Check that OAI-SearchBot and Claude-SearchBot are not blocked. If "*" already allows them, no extra rule is needed.', 'Include dateModified on evergreen service pages.'],
   },
   {
     slug: 'webflow-ai-readiness',
@@ -36,7 +36,7 @@ const GUIDE_SPECS = [
     presetHint: 'local-clinic',
     summary: 'How Webflow designers deploy semantic <main> landmarks, custom JSON-LD embeds, and /llms.txt redirects for client retainers.',
     codeSnippet: `<script type="application/ld+json">\n{\n  "@context": "https://schema.org",\n  "@type": "Organization",\n  "@id": "https://client.com/#org",\n  "name": "Client Studio",\n  "url": "https://client.com"\n}\n</script>`,
-    checklist: ['Set semantic tag Main on the primary wrapper div.', 'Host llms.txt via Webflow 301/worker or root asset hosting.', 'Add FAQPage schema for every accordion section.'],
+    checklist: ['Set semantic tag Main on the primary wrapper div.', 'Host llms.txt via Webflow 301/worker or root asset hosting.', 'Add FAQPage schema on pages that show real questions and answers.'],
   },
   {
     slug: 'oai-searchbot-vs-gptbot',
@@ -45,7 +45,7 @@ const GUIDE_SPECS = [
     presetHint: 'ecommerce-blocked',
     summary: 'Blocking GPTBot protects training IP, but blocking OAI-SearchBot erases your brand from live ChatGPT Search citations.',
     codeSnippet: `User-agent: OAI-SearchBot\nAllow: /\n\nUser-agent: GPTBot\nDisallow: /`,
-    checklist: ['Separate live search bots from model-training bots in robots.txt.', 'Test longest-match path precedence using CiteGrid.', 'Monitor every deploy for accidental Disallow: / regressions.'],
+    checklist: ['Separate live search bots from model-training bots, and repeat your "*" Disallow rules in every named group.', 'Test longest-match path precedence using CiteGrid.', 'Monitor every deploy for accidental Disallow: / regressions.'],
   },
   {
     slug: 'claudebot-robots-txt',
@@ -54,7 +54,7 @@ const GUIDE_SPECS = [
     presetHint: 'ecommerce-blocked',
     summary: 'Configure robots.txt cleanly for Anthropic live retrieval (Claude-SearchBot) while enforcing your desired training policy.',
     codeSnippet: `User-agent: Claude-SearchBot\nAllow: /\n\nUser-agent: ClaudeBot\nDisallow: /`,
-    checklist: ['Explicitly allow Claude-SearchBot at root /.', 'Declare your Sitemap URL at the bottom of robots.txt.', 'Confirm meta robots tags do not carry noindex.'],
+    checklist: ['Make sure Claude-SearchBot can reach /, by name or through "*".', 'Declare your Sitemap URL at the bottom of robots.txt.', 'Confirm meta robots tags do not carry noindex.'],
   },
   {
     slug: 'perplexitybot-optimization',
@@ -103,10 +103,10 @@ const GUIDE_SPECS = [
   },
   {
     slug: 'stripe-agent-discovery',
-    title: 'Preparing /.well-known/agent.json for Autonomous Software Buyers',
+    title: 'Optional: /.well-known/agent.json for Autonomous Software Buyers',
     category: 'Agent Infrastructure',
     presetHint: 'devtools-partial',
-    summary: 'Publish a clean capabilities and documentation manifest at /.well-known/agent.json so procurement agents verify your API and pricing.',
+    summary: 'Publish a clean capabilities and documentation manifest at /.well-known/agent.json so agents that look for it can find your API and pricing. It is not a common standard yet.',
     codeSnippet: `{\n  "schema_version": "1.0",\n  "name": "YourProduct",\n  "documentation_url": "https://example.com/llms.txt",\n  "capabilities": ["search_grounding", "entity_verification"]\n}`,
     checklist: ['Serve valid JSON with Content-Type: application/json.', 'Point documentation_url to your /llms.txt.', 'Include updated_at ISO date for freshness proof.'],
   },

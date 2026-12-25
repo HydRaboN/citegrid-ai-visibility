@@ -1,6 +1,7 @@
 import { parseRobotsTxt, analyzeRobotsTxt } from './robotsAnalyzer.js';
 import { analyzeLlmsManifests } from './llmsAnalyzer.js';
 import { analyzeSchemaGraph } from './schemaAnalyzer.js';
+import { SCORE_NOTE } from './scoreNote.js';
 
 /**
  * Deterministic 6-pillar AI Search & Agent Visibility scoring engine + revenue + Fix-Kit projection.
@@ -46,6 +47,17 @@ export function estimateRevenueAtRisk({
     annualAtRisk,
     formula: `${traffic.toLocaleString('en-US')} visits × ${(cvr * 100).toFixed(1)}% CVR × $${acv} ACV × ${Math.round(aiDiscoveryShare * 100)}% AI-Search Share × ${Math.round(visibilityGap * 100)}% Visibility Gap`,
   };
+}
+
+const AGENT_JSON_BONUS = 5;
+
+/** A single-page audit cannot say "the site has no FAQ"; it can only speak for the scanned page. */
+function faqScopeNote(htmlDoc, schema) {
+  if (schema.hasFaqItems) return '';
+  const faqPath = htmlDoc.faqLinks?.[0]?.path;
+  return faqPath
+    ? ` No FAQPage schema on this page; the linked ${faqPath} page was not part of this check, so audit it separately.`
+    : ' FAQPage was checked on this page only; other pages may have their own.';
 }
 
 export function computeVisibilityScore({
@@ -104,14 +116,13 @@ export function computeVisibilityScore({
     });
   } else {
     const blockedSearchCount = robots.blockedSearchBots.length;
-    const searchAllowedPts = blockedSearchCount === 0 ? 55 : Math.max(0, 40 - blockedSearchCount * 15);
+    // Access counts, not the way it is written: an allow through "*" (or no rule) is worth a named group.
+    const searchAllowedPts = blockedSearchCount === 0 ? 70 : Math.max(0, 40 - blockedSearchCount * 15);
     const robotsFilePts = robots.exists ? 20 : 0;
-    const explicitAllowPts = robots.hasExplicitAiSearchAllow ? 15 : 0;
     const sitemapPts = robots.sitemaps.length > 0 || sitemap.exists ? 10 : 0;
 
-    p1Checks.push({ label: 'OAI-SearchBot, Claude-SearchBot, PerplexityBot allowed', passed: blockedSearchCount === 0, points: searchAllowedPts, maxPoints: 55 });
+    p1Checks.push({ label: 'OAI-SearchBot, Claude-SearchBot, PerplexityBot allowed', passed: blockedSearchCount === 0, points: searchAllowedPts, maxPoints: 70 });
     p1Checks.push({ label: '/robots.txt present', passed: robots.exists, points: robotsFilePts, maxPoints: 20 });
-    p1Checks.push({ label: 'Explicit AI search bot Allow directives', passed: robots.hasExplicitAiSearchAllow, points: explicitAllowPts, maxPoints: 15 });
     p1Checks.push({ label: 'XML Sitemap declared or reachable', passed: sitemapPts > 0, points: sitemapPts, maxPoints: 10 });
 
     if (blockedSearchCount > 0) {
@@ -125,20 +136,21 @@ export function computeVisibilityScore({
         technicalDetail: `Blocked critical citation bots: ${robots.blockedSearchBots.map((b) => `${b.bot} (${b.matchedRule})`).join(', ')}.`,
         plainEnglishDetail:
           'Your site is accidentally telling ChatGPT Search, Perplexity, or Claude Search to stay out. You are invisible in live AI answers.',
-        fixAction: 'Add explicit Allow: / directives for OAI-SearchBot, Claude-SearchBot, and PerplexityBot.',
+        fixAction:
+          'Use the Fix Kit robots.txt: it opens these bots and repeats your other Disallow rules, because a named group replaces the "*" group (RFC 9309).',
       });
     } else {
-      p1 = searchAllowedPts + robotsFilePts + explicitAllowPts + sitemapPts;
+      p1 = searchAllowedPts + robotsFilePts + sitemapPts;
       if (!robots.exists) {
         findings.push({
           severity: 'medium',
           pillar: 'crawler_governance',
           code: 'ROBOTS_TXT_MISSING',
-          title: 'Missing /robots.txt and Explicit AI Crawler Policy',
-          impactPoints: 8,
-          technicalDetail: 'Origin returned no /robots.txt. Implicit allow applies, but you lack sitemap hints and training-vs-search separation.',
+          title: 'Missing /robots.txt',
+          impactPoints: 4,
+          technicalDetail: 'Origin returned no /robots.txt. Crawling is allowed by default, but there is no sitemap hint and no place to set crawler rules.',
           plainEnglishDetail: 'You do not have a /robots.txt traffic-control file yet.',
-          fixAction: 'Deploy our generated robots.txt to explicitly welcome AI search bots and declare your sitemap.',
+          fixAction: 'Deploy the generated robots.txt to declare your sitemap and keep crawler rules in one place.',
         });
       } else {
         findings.push({
@@ -189,26 +201,27 @@ export function computeVisibilityScore({
   const p2Checks = [];
   if (inputMode === 'html') {
     p2 = 20;
-    p2Checks.push({ label: 'Root /llms.txt & agent.json verification (requires URL scan)', passed: false, points: 20, maxPoints: 100 });
+    p2Checks.push({ label: 'Root /llms.txt verification (requires URL scan)', passed: false, points: 20, maxPoints: 100 });
     findings.push({
       severity: 'high',
       pillar: 'discovery_manifests',
       code: 'LLMS_TXT_NOT_DEPLOYED_IN_HTML',
-      title: 'Deploy /llms.txt & /.well-known/agent.json at Domain Root',
+      title: 'Deploy /llms.txt at Domain Root',
       impactPoints: 16,
-      technicalDetail: 'HTML-only scans cannot verify root manifests. Your tailored llms.txt and agent.json are ready in the Fix Kit.',
+      technicalDetail: 'HTML-only scans cannot verify root manifests, so this pillar is not fully scored. Your tailored llms.txt is ready in the Fix Kit.',
       plainEnglishDetail: 'AI tools look for a clean cheat-sheet file called /llms.txt on your domain.',
-      fixAction: 'Upload the generated llms.txt and .well-known/agent.json files to your site root.',
+      fixAction: 'Upload the generated llms.txt to your site root. agent.json is optional.',
     });
   } else {
-    const llmsPts = llms.llmsExists ? Math.round(llms.llmsSpecScore * 0.65) : 0;
-    const llmsFullPts = llms.llmsExists && llms.llmsFullExists ? 15 : 0;
-    const agentPts = llms.agentJsonValid ? 20 : 0;
-    p2 = llmsPts + llmsFullPts + agentPts;
+    const llmsPts = llms.llmsExists ? Math.round(llms.llmsSpecScore * 0.8) : 0;
+    const llmsFullPts = llms.llmsExists && llms.llmsFullExists ? 20 : 0;
+    // agent.json is not a common standard: having one is a small bonus, missing it costs nothing.
+    const agentPts = llms.agentJsonValid ? AGENT_JSON_BONUS : 0;
+    p2 = Math.min(100, llmsPts + llmsFullPts + agentPts);
 
-    p2Checks.push({ label: 'Valid /llms.txt matching llmstxt.org spec', passed: llms.llmsExists && llms.llmsSpecScore >= 75, points: llmsPts, maxPoints: 65 });
-    p2Checks.push({ label: 'Expanded /llms-full.txt available', passed: llmsFullPts > 0, points: llmsFullPts, maxPoints: 15 });
-    p2Checks.push({ label: 'Valid /.well-known/agent.json manifest', passed: llms.agentJsonValid, points: agentPts, maxPoints: 20 });
+    p2Checks.push({ label: 'Valid /llms.txt matching llmstxt.org spec', passed: llms.llmsExists && llms.llmsSpecScore >= 75, points: llmsPts, maxPoints: 80 });
+    p2Checks.push({ label: 'Expanded /llms-full.txt available', passed: llmsFullPts > 0, points: llmsFullPts, maxPoints: 20 });
+    p2Checks.push({ label: '/.well-known/agent.json manifest (bonus)', passed: llms.agentJsonValid, points: agentPts, maxPoints: AGENT_JSON_BONUS, optional: true });
 
     if (llms.llmsExists) {
       if (llms.bloatWarning) {
@@ -245,18 +258,6 @@ export function computeVisibilityScore({
           fixAction: 'Keep /llms.txt synced whenever pricing or core product URLs change.',
         });
       }
-      if (!llms.agentJsonValid) {
-        findings.push({
-          severity: 'medium',
-          pillar: 'discovery_manifests',
-          code: 'AGENT_JSON_MISSING',
-          title: 'Missing /.well-known/agent.json Discovery Manifest',
-          impactPoints: 4,
-          technicalDetail: 'No valid JSON manifest found at /.well-known/agent.json for autonomous agent capability discovery.',
-          plainEnglishDetail: 'Autonomous AI assistants cannot discover structured actions or docs endpoints automatically.',
-          fixAction: 'Publish the generated agent.json file under /.well-known/agent.json.',
-        });
-      }
     } else {
       findings.push({
         severity: 'high',
@@ -287,6 +288,7 @@ export function computeVisibilityScore({
     });
   }
 
+  const faqScope = faqScopeNote(htmlDoc, schema);
   const orgPts = schema.validBlocksCount > 0 && schema.hasOrganization ? 22 : 0;
   const wsPts = schema.validBlocksCount > 0 && schema.hasWebSite ? 15 : 0;
   const commPts = schema.validBlocksCount > 0 && (schema.hasCommercialEntity || schema.hasContentEntity) ? 20 : 0;
@@ -299,7 +301,7 @@ export function computeVisibilityScore({
   p3Checks.push({ label: 'WebSite schema', passed: wsPts > 0, points: wsPts, maxPoints: 15 });
   p3Checks.push({ label: 'Product / SoftwareApplication / Article entity', passed: commPts > 0, points: commPts, maxPoints: 20 });
   p3Checks.push({ label: '@id cross-linked @graph', passed: linkPts > 0, points: linkPts, maxPoints: 18 });
-  p3Checks.push({ label: 'Offer pricing or FAQPage schema', passed: offerFaqPts > 0, points: offerFaqPts, maxPoints: 15 });
+  p3Checks.push({ label: 'Offer pricing or FAQPage schema (this page only)', passed: offerFaqPts > 0, points: offerFaqPts, maxPoints: 15 });
   p3Checks.push({ label: 'External sameAs authority links', passed: sameAsPts > 0, points: sameAsPts, maxPoints: 10 });
 
   if (schema.validBlocksCount > 0) {
@@ -310,9 +312,9 @@ export function computeVisibilityScore({
         code: 'SCHEMA_GRAPH_INCOMPLETE',
         title: 'JSON-LD Entities Are Missing or Disconnected (@id Graph Incomplete)',
         impactPoints: 10,
-        technicalDetail: `Found types [${schema.detectedTypes.join(', ') || 'none'}], @id links=${schema.linkedReferences}, sameAs=${schema.hasSameAs}.`,
-        plainEnglishDetail: 'AI engines see scattered data snippets instead of one verified identity linking your brand, pricing, and FAQs.',
-        fixAction: 'Embed the unified @graph JSON-LD block linking Organization, WebSite, Offer, and FAQPage via @id.',
+        technicalDetail: `Found types [${schema.detectedTypes.join(', ') || 'none'}], @id links=${schema.linkedReferences}, sameAs=${schema.hasSameAs}.${faqScope}`,
+        plainEnglishDetail: 'AI engines see scattered data snippets instead of one identity linking your brand, site, and pages.',
+        fixAction: 'Embed the unified @graph JSON-LD block linking Organization, WebSite, and WebPage via @id. Add Offer or FAQPage only where the page shows them.',
       });
     } else {
       findings.push({
@@ -333,7 +335,7 @@ export function computeVisibilityScore({
       code: 'JSONLD_MISSING',
       title: 'Zero Schema.org JSON-LD Structured Data Found',
       impactPoints: 20,
-      technicalDetail: 'No <script type="application/ld+json"> blocks present in HTML.',
+      technicalDetail: `No <script type="application/ld+json"> blocks present in HTML.${faqScope}`,
       plainEnglishDetail: 'Your page has no machine-readable business card telling AI what you sell, what it costs, or who runs it.',
       fixAction: 'Paste the Fix Kit schema-graph.jsonld into your site <head>.',
     });
@@ -410,7 +412,7 @@ export function computeVisibilityScore({
     { label: '>= 2 descriptive H2 sections', passed: h2Pts > 0, points: h2Pts, maxPoints: 20 },
     { label: '>= 2 structured lists', passed: listPts > 0, points: listPts, maxPoints: 18 },
     { label: 'HTML comparison/data table', passed: tablePts > 0, points: tablePts, maxPoints: 15 },
-    { label: 'FAQ / <details> Q&A signals', passed: faqPts > 0, points: faqPts, maxPoints: 15 },
+    { label: 'FAQ / <details> Q&A signals (this page only)', passed: faqPts > 0, points: faqPts, maxPoints: 15 },
     { label: '>= 4 concrete numeric facts/prices', passed: factPts > 0, points: factPts, maxPoints: 12 },
   ];
 
@@ -421,9 +423,9 @@ export function computeVisibilityScore({
       code: 'LOW_CITATION_STRUCTURE',
       title: 'Low Answer-Extractability (Needs Direct Headings, Tables & FAQ Blocks)',
       impactPoints: 8,
-      technicalDetail: `H1=${htmlDoc.headingCounts.h1}, H2=${htmlDoc.headingCounts.h2}, Lists=${htmlDoc.listCount}, Tables=${htmlDoc.tableCount}, NumericFacts=${htmlDoc.numericFactsCount}.`,
+      technicalDetail: `H1=${htmlDoc.headingCounts.h1}, H2=${htmlDoc.headingCounts.h2}, Lists=${htmlDoc.listCount}, Tables=${htmlDoc.tableCount}, NumericFacts=${htmlDoc.numericFactsCount}.${faqScope}`,
       plainEnglishDetail: 'Your copy reads like generic prose instead of clear facts, comparison tables, and direct Q&A blocks that AI likes to quote.',
-      fixAction: 'Add a single H1, 3+ descriptive H2 question headings, a comparison table, and an FAQ section backed by FAQPage JSON-LD.',
+      fixAction: 'Add a single H1, 3+ descriptive H2 question headings, a comparison table, and an FAQ section if this page needs one.',
     });
   } else {
     findings.push({
@@ -498,6 +500,7 @@ export function computeVisibilityScore({
     grade: scoreToGrade(overallScore),
     pillars,
     findings,
+    scoreNote: SCORE_NOTE,
   };
 }
 
@@ -543,6 +546,7 @@ export function computeProjectedScoreAfterFixKit({
     projectedScore,
     projectedGain: Math.max(0, projectedScore - currentScore),
     projectedGrade: scoreToGrade(projectedScore),
+    note: SCORE_NOTE,
   };
 }
 

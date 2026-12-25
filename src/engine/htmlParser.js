@@ -76,6 +76,9 @@ export function detectTechStack(html = '', headers = {}) {
   return 'Custom HTML / SSR';
 }
 
+const LEGAL_LINK_RE = /privacy|terms|legal|security|cookie|imprint|impressum|kvkk|gizlilik|kosullar|yasal/i;
+const FAQ_LINK_RE = /(?:^|[/_-])(?:faqs?|sss|sik-sorulan|frequently-asked)(?:[/_.-]|$)/i;
+
 export function parseHtmlDocument(html = '', baseUrl = 'https://example.com', headers = {}) {
   const raw = String(html || '');
   const titleMatch = raw.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
@@ -186,7 +189,7 @@ export function parseHtmlDocument(html = '', baseUrl = 'https://example.com', he
   const seenHref = new Set();
   const aRe = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
   let am;
-  while ((am = aRe.exec(raw)) !== null && rawLinks.length < 80) {
+  while ((am = aRe.exec(raw)) !== null) {
     const attrs = am[1];
     const href = getAttr(`<a ${attrs}>`, 'href');
     const label = decodeHtmlEntities(am[2].replace(/<[^>]+>/g, ' '));
@@ -220,6 +223,9 @@ export function parseHtmlDocument(html = '', baseUrl = 'https://example.com', he
     return scoreB - scoreA;
   });
   const internalLinks = rawLinks.slice(0, 30);
+  // Footer links come last in the document, so trust signals look at every link, not at the top 30.
+  const legalLinks = rawLinks.filter((l) => LEGAL_LINK_RE.test(l.path));
+  const faqLinks = rawLinks.filter((l) => FAQ_LINK_RE.test(l.path));
 
   // Visible text extraction
   const stripped = raw
@@ -246,7 +252,7 @@ export function parseHtmlDocument(html = '', baseUrl = 'https://example.com', he
   const hasPricingSignal = /\b(pricing|plans|per month|\/mo|free tier|enterprise|usd|\$\d+|free)\b/i.test(visibleText);
   const hasPrivacyOrLegal =
     /\b(privacy policy|privacy|terms of service|terms|security|gdpr|soc\s*2|refund)\b/i.test(visibleText) ||
-    internalLinks.some((l) => /privacy|terms|legal|security/i.test(l.path));
+    legalLinks.length > 0;
   const hasContactSignal = /\b(contact|support|hello@|mailto:)\b/i.test(raw);
   const hasExplicitYear = /\b(202[4-9]|203\d)\b/.test(visibleText);
   const noindexFlag = /\bnoindex\b/i.test(metaRobots);
@@ -287,6 +293,9 @@ export function parseHtmlDocument(html = '', baseUrl = 'https://example.com', he
     listCount,
     faqSignals,
     internalLinks,
+    linkCount: rawLinks.length,
+    legalLinks,
+    faqLinks,
     visibleTextSample: visibleText.slice(0, 1200),
     wordCount,
     htmlBytes,

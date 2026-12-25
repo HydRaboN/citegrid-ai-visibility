@@ -4,21 +4,21 @@
 
 > Built with AI coding agents (Google Antigravity) under my direction. / Benim yönlendirmemle YZ kod ajanlarıyla (Google Antigravity) geliştirildi.
 
-![CiteGrid audit report for nightweft.app: score 75/100 with a breakdown of six checks and a table of AI crawlers](docs/citegrid-report.webp)
-*Audit report for my own website, nightweft.app (local run). Left: the six scored areas. Right: which AI crawlers the site allows.*
+![CiteGrid audit report for nightweft.app: score 98/100 with a breakdown of six checks and a table of AI crawlers](docs/citegrid-report.webp)
+*Audit report for my own website, nightweft.app (local run, December 2026). Left: the six scored areas. Right: which AI crawlers the site allows.*
 
 ## English
 
 ### What it does
 - **Scores a website from 0 to 100** on how ready it is for AI search, across six weighted areas (crawler access, AI manifest files, structured data, readability without JavaScript, answer-friendly content, trust signals). It is CiteGrid's own technical score, not an official Google or OpenAI metric.
 - **Explains every point**: each check shows pass/miss and how many points it is worth, so the owner knows exactly what to change.
-- **Generates a "Fix Kit"**: a ZIP with corrected files (`robots.txt`, `llms.txt`, structured data and more) ready to upload to the site.
+- **Generates a "Fix Kit"**: a ZIP with corrected files (`robots.txt`, `llms.txt`, structured data and more). The new `robots.txt` keeps the site's existing rules, so opening the door to AI search never re-opens private paths.
 - **Keeps watching**: scheduled re-checks with Slack/Discord alerts when the score drops, plus a command-line check that can stop a release if a site gets worse.
 - **Safe by design**: it refuses to fetch private or internal network addresses (SSRF protection), so it cannot be abused to reach servers it should not.
 
 ![CiteGrid home page with a URL box and the "Run AI Visibility Audit" button](docs/citegrid-home.webp)
 
-**Tech:** Node.js 24 with **zero npm dependencies** (built-in `node:sqlite`, `node:test`, `zlib`, `crypto`), plain HTML/CSS/JS front end, Docker. Version 4.0.0, about 7.8k lines.
+**Tech:** Node.js 24 with **zero npm dependencies** (built-in `node:sqlite`, `node:test`, `zlib`, `crypto`), plain HTML/CSS/JS front end, Docker. Version 4.0.0, about 8k lines.
 
 ### Run it
 ```bash
@@ -28,8 +28,9 @@ npm test         # unit + integration tests (node:test)
 Optional settings go in `.env` (copy `.env.example`). Deploy configs for Docker, Fly.io and Render are included.
 
 ### Technical details
-- **robots.txt** is parsed following RFC 9309 for AI search and AI training crawlers (GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Google-Extended, CCBot and others).
-- **AI manifests**: validates `/llms.txt`, `/llms-full.txt` and `/.well-known/agent.json`.
+- **robots.txt** is parsed following RFC 9309 for AI search and AI training crawlers (GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Google-Extended, CCBot and others). A crawler with its own group ignores the `*` group, so generated groups repeat the existing `Disallow` rules.
+- **AI manifests**: validates `/llms.txt` and `/llms-full.txt`. `/.well-known/agent.json` is not a common standard, so it is only a small bonus and never costs points.
+- **Scope of a finding**: an audit covers one page. Links in the whole page, footer included, are scanned, and a missing FAQ schema is reported for that page only.
 - **Schema.org**: JSON-LD entity graph analysis with syntax error diagnostics.
 - **Fix Kit ZIP** is written by a small built-in PKZIP writer (no zip library).
 - **CLI for CI pipelines**: `node cli/citegrid-check.mjs <url> --min-score 70 --fail-on-blocked-bot`.
@@ -47,11 +48,11 @@ I set the product idea and scope, reviewed the reports against real websites (in
 ### Ne yapar
 - **Siteye 0-100 arası puan verir**: 6 başlık (YZ tarayıcılarına izin, YZ tanıtım dosyaları, yapılandırılmış veri, JavaScript'siz okunabilirlik, cevaba uygun içerik, güven işaretleri). Bu, CiteGrid'in kendi teknik puanıdır; resmî bir Google/OpenAI ölçüsü değildir.
 - **Her puanı açıklar**: her kontrol geçti/eksik ve kaç puan olduğunu gösterir; site sahibi neyi düzelteceğini görür.
-- **"Fix Kit" üretir**: düzeltilmiş dosyaları (`robots.txt`, `llms.txt`, yapılandırılmış veri vb.) siteye yüklemeye hazır ZIP olarak verir.
+- **"Fix Kit" üretir**: düzeltilmiş dosyaları (`robots.txt`, `llms.txt`, yapılandırılmış veri vb.) ZIP olarak verir. Yeni `robots.txt` sitenin mevcut kurallarını korur; YZ aramasına kapı açılırken gizli yollar yeniden açılmaz.
 - **İzlemeye devam eder**: düzenli tekrar tarama, puan düşünce Slack/Discord uyarısı; yayın hattında (CI) site kötüleşirse işi durduran komut satırı aracı.
 - **Güvenli**: özel/iç ağ adreslerine istek atmayı reddeder (SSRF koruması); araç başka sunuculara ulaşmak için kötüye kullanılamaz.
 
-**Teknoloji:** Node.js 24, **hiç npm bağımlılığı yok** (yerleşik `node:sqlite`, `node:test`, `zlib`, `crypto`), düz HTML/CSS/JS arayüz, Docker. Sürüm 4.0.0, yaklaşık 7.800 satır.
+**Teknoloji:** Node.js 24, **hiç npm bağımlılığı yok** (yerleşik `node:sqlite`, `node:test`, `zlib`, `crypto`), düz HTML/CSS/JS arayüz, Docker. Sürüm 4.0.0, yaklaşık 8.000 satır.
 
 **Çalıştırma:** `npm start` (adres: http://127.0.0.1:3847, `.env` gerekmez), testler: `npm test`.
 

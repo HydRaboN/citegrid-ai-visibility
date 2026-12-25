@@ -1,3 +1,5 @@
+import { SCORE_NOTE } from '../engine/scoreNote.js';
+
 export const DICT = {
   en: {
     brandTag: 'AI Search & Agent Visibility Engine',
@@ -23,6 +25,7 @@ export const DICT = {
     calcHeading: 'Transparent AI Visibility Pipeline Estimator',
     monthly: 'Monthly',
     yearly: 'Yearly (Save 20%)',
+    scoreNote: SCORE_NOTE,
   },
   tr: {
     brandTag: 'Yapay Zekâ Arama ve Ajan Görünürlük Motoru',
@@ -48,6 +51,8 @@ export const DICT = {
     calcHeading: 'Şeffaf Yapay Zekâ Gelir Riski Hesaplayıcı',
     monthly: 'Aylık',
     yearly: 'Yıllık (%20 İndirim)',
+    scoreNote:
+      'Bu, kendi deterministik teknik hazırlık puanımızdır. Google, OpenAI, Anthropic veya Perplexity’nin resmî puanı değildir; sıralama ya da alıntılanma sözü vermez.',
   },
 };
 

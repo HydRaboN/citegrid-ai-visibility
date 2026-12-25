@@ -97,6 +97,7 @@ if (opts.json) {
     blockedSearchBots: blockedSearch.map((b) => b.bot),
     passed,
     pillars: result.pillars,
+    scoreNote: result.meta?.scoreNote,
   }, null, 2));
 } else {
   console.log(`CiteGrid AI Visibility Gate — ${result.domain}`);

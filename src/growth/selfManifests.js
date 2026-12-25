@@ -1,26 +1,18 @@
 import { listSeoGuides } from './seoGuides.js';
 import { listVsPages } from './vsPages.js';
+import { SCORE_NOTE } from '../engine/scoreNote.js';
 
 /**
  * Serves CiteGrid's own 100/100 AI discovery manifests (dogfooding).
  */
 export function buildSelfRobotsTxt(appUrl) {
   return `# CiteGrid Official AI-Friendly robots.txt
+# One shared group, so "Disallow: /api/" also applies to the named bots (RFC 9309).
 User-agent: OAI-SearchBot
-Allow: /
-
 User-agent: Claude-SearchBot
-Allow: /
-
 User-agent: PerplexityBot
-Allow: /
-
 User-agent: Google-Extended
-Allow: /
-
 User-agent: GPTBot
-Allow: /
-
 User-agent: *
 Allow: /
 Disallow: /api/
@@ -67,11 +59,13 @@ Origin: ${appUrl}
 
 ## Scoring Architecture (6 Weighted Pillars)
 1. AI Crawler Governance (20%): Evaluates RFC 9309 robots.txt rules across OAI-SearchBot, Claude-SearchBot, PerplexityBot, Google-Extended, GPTBot, ClaudeBot, Applebot-Extended, and CCBot, plus HTTP X-Robots-Tag headers.
-2. AI Discovery Manifests (20%): Validates /llms.txt, /llms-full.txt, token budget, and /.well-known/agent.json.
+2. AI Discovery Manifests (20%): Validates /llms.txt, /llms-full.txt, and token budget. /.well-known/agent.json is an optional bonus.
 3. Entity & Offer Knowledge Graph (20%): Inspects JSON-LD syntax, @id cross-linking, Organization, WebSite, Offer, and FAQPage.
 4. Zero-JS / SSR Machine Readability (15%): Detects empty SPA shells and measures server-rendered word density, semantic landmarks, and X-Ray token count.
 5. Citation & Answer Extractability (15%): Evaluates heading hierarchy, HTML tables, lists, FAQ signals, and numeric fact density.
 6. Trust, Freshness & Provenance (10%): Verifies legal links, contact info, transparent pricing, dates, sitemap lastmod, and OpenGraph tags.
+
+${SCORE_NOTE}
 
 ## Plans & Transparent Pricing
 - Free Diagnostic: $0 (5 daily audits, full score & findings, free micro-tools, SVG badge)

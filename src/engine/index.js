@@ -121,6 +121,7 @@ export async function runAudit({
     targetUrl,
     htmlDoc,
     robots,
+    llms,
     schema,
   });
 
@@ -162,6 +163,7 @@ export async function runAudit({
       navLinks: htmlDoc.internalLinks.filter((l) => l.inNav || l.isCleanHub).slice(0, 8),
       xRobotsTag,
       sitemap,
+      scoreNote: scored.scoreNote,
       projectedImpact,
       wafBlocked,
       wafRecoveryHint: wafBlocked

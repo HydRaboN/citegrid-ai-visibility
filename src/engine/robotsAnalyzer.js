@@ -123,9 +123,110 @@ export function evaluateBotPath(parsed, botName, targetPath = '/') {
   };
 }
 
+function isRootBlock(rule) {
+  return rule.type === 'disallow' && rule.path !== '' && patternToRegex(rule.path).test('/');
+}
+
+/**
+ * Builds a deployable robots.txt on top of the site's current one.
+ *
+ * RFC 9309: a crawler that finds a group with its own name ignores the "*" group completely.
+ * Adding a bare "User-agent: OAI-SearchBot / Allow: /" group would therefore cancel existing
+ * "*" rules such as "Disallow: /api/" for that bot. So:
+ * - a robots.txt that already lets the AI search bots in is returned with its rules untouched,
+ * - a blocked bot gets its own group that repeats every existing rule except the root block.
+ */
+export function buildSafeRobotsTxt({ existing = '', sitemapUrl = '', blockTraining = false } = {}) {
+  const body = String(existing || '').replace(/^\uFEFF/, '').trim();
+  const parsed = parseRobotsTxt(body);
+  const out = [];
+
+  if (parsed.groups.length === 0) {
+    out.push(
+      [
+        '# One shared group: rules you add below later apply to every crawler, AI search bots included.',
+        ...AI_BOTS.filter((b) => b.role !== 'training').map((b) => `User-agent: ${b.name}`),
+        'User-agent: *',
+        'Allow: /',
+      ].join('\n')
+    );
+    if (body) out.unshift(body);
+  } else {
+    const blocked = AI_BOTS.filter((b) => b.role === 'search' && !evaluateBotPath(parsed, b.name, '/').allowed);
+    const blockedKeys = new Set(blocked.map((b) => b.name.toLowerCase()));
+
+    // Same effective rules -> one shared group, so the file stays short.
+    const byRules = new Map();
+    for (const bot of blocked) {
+      const own = parsed.groups.filter((g) => g.agents.includes(bot.name.toLowerCase()));
+      const active = own.length > 0 ? own : parsed.groups.filter((g) => g.agents.includes('*'));
+      const kept = active.flatMap((g) => g.rules).filter((r) => r.path !== '' && r.path !== '/' && !isRootBlock(r));
+      const rules = [...new Set(['Allow: /', ...kept.map((r) => `${r.type === 'allow' ? 'Allow' : 'Disallow'}: ${r.path}`)])].join('\n');
+      byRules.set(rules, [...(byRules.get(rules) || []), bot.name]);
+    }
+
+    out.push(blocked.length > 0 ? dropAgentsFromGroups(body, blockedKeys) : body);
+    for (const [rules, names] of byRules) {
+      out.push(
+        `# Opens AI search bots that were blocked; your other rules are repeated because a named group replaces "*" (RFC 9309).\n${names
+          .map((n) => `User-agent: ${n}`)
+          .join('\n')}\n${rules}`
+      );
+    }
+  }
+
+  if (blockTraining) {
+    const named = new Set(parsed.groups.flatMap((g) => g.agents));
+    const training = AI_BOTS.filter((b) => b.role === 'training' && !named.has(b.name.toLowerCase()));
+    if (training.length > 0) {
+      out.push(`# Keeps model-training crawlers out; AI search bots are not affected.\n${training.map((b) => `User-agent: ${b.name}`).join('\n')}\nDisallow: /`);
+    }
+  }
+
+  if (parsed.sitemaps.length === 0 && sitemapUrl) out.push(`Sitemap: ${sitemapUrl}`);
+  return `${out.filter(Boolean).join('\n\n')}\n`;
+}
+
+/**
+ * Removes the given user-agents from their groups, line by line, so comments and unknown
+ * directives survive. A group left without any agent loses its rules too.
+ */
+function dropAgentsFromGroups(body, agentKeys) {
+  const groups = [{ agents: 0, removed: 0, lines: [], sawRule: false }];
+  for (const line of body.split(/\r?\n/)) {
+    const clean = line.replace(/#.*$/, '').trim();
+    const field = clean.includes(':') ? clean.slice(0, clean.indexOf(':')).trim().toLowerCase() : '';
+    const value = clean.slice(clean.indexOf(':') + 1).trim().toLowerCase();
+    let group = groups[groups.length - 1];
+    if (field === 'user-agent') {
+      if (group.sawRule) {
+        group = { agents: 0, removed: 0, lines: [], sawRule: false };
+        groups.push(group);
+      }
+      group.agents++;
+      const drop = agentKeys.has(value);
+      if (drop) group.removed++;
+      group.lines.push({ line, kind: drop ? 'dropped' : 'agent' });
+      continue;
+    }
+    if (field === 'allow' || field === 'disallow') group.sawRule = true;
+    group.lines.push({ line, kind: field && field !== 'sitemap' ? 'rule' : 'other' });
+  }
+  return groups
+    .flatMap((g) => {
+      const emptied = g.agents > 0 && g.agents === g.removed;
+      return g.lines.filter((l) => l.kind !== 'dropped' && !(emptied && l.kind === 'rule')).map((l) => l.line);
+    })
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 export function analyzeRobotsTxt(robotsFetchResult) {
-  const exists = Boolean(robotsFetchResult?.ok && robotsFetchResult.body.trim().length > 0);
-  const parsed = exists ? parseRobotsTxt(robotsFetchResult.body) : { groups: [], sitemaps: [] };
+  // Some single-page apps answer every path with their HTML shell; that is not a robots.txt.
+  const body = robotsFetchResult?.ok ? String(robotsFetchResult.body || '') : '';
+  const exists = body.trim().length > 0 && !/^\s*<(?:!doctype|html|head|\?xml)/i.test(body);
+  const parsed = exists ? parseRobotsTxt(body) : { groups: [], sitemaps: [] };
 
   const matrix = AI_BOTS.map((bot) => {
     const evalRoot = evaluateBotPath(parsed, bot.name, '/');
@@ -152,6 +253,6 @@ export function analyzeRobotsTxt(robotsFetchResult) {
     blockedSearchBots,
     blockedTrainingBots,
     allowedSearchBots,
-    hasExplicitAiSearchAllow: exists && parsed.groups.some((g) => g.agents.includes('oai-searchbot') || g.agents.includes('perplexitybot')),
+    body: exists ? body : '',
   };
 }

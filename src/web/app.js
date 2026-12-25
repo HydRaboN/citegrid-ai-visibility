@@ -225,9 +225,9 @@
         </div>`
       : '';
 
-    const projBanner = proj
+    const projBanner = proj?.projectedGain > 0
       ? `<div class="card" style="background:rgba(16,185,129,0.08);border-color:rgba(16,185,129,0.4);margin-bottom:16px;padding:14px 18px;">
-          <strong>Fix Kit Impact Projection:</strong> Deploying the generated 6 files lifts <strong>${esc(audit.domain)}</strong> from <strong>${proj.currentScore}/100</strong> → <strong style="color:var(--accent);">${proj.projectedScore}/100 (Grade ${esc(proj.projectedGrade)}, +${proj.projectedGain} pts)</strong>
+          <strong>Fix Kit Projection:</strong> with the generated files deployed, our technical score for <strong>${esc(audit.domain)}</strong> goes from <strong>${proj.currentScore}/100</strong> → <strong style="color:var(--accent);">${proj.projectedScore}/100 (Grade ${esc(proj.projectedGrade)}, +${proj.projectedGain} pts)</strong>
         </div>`
       : '';
 
@@ -272,6 +272,7 @@
             <div>
               <div class="muted" style="font-size:0.82rem;">LIVE DIAGNOSTIC REPORT ${stack ? `· <span class="badge badge-info">${esc(stack)}</span>` : ''}</div>
               <h2 style="margin:4px 0 6px;">${esc(audit.domain)}</h2>
+              <p class="muted score-note">${esc(container.dataset.scoreNote || audit.meta?.scoreNote || '')}</p>
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
                 <a class="btn btn-sm btn-primary" href="/report/${esc(audit.slug)}">Open Shareable Report</a>
                 <a class="btn btn-sm" href="/api/audit/${esc(audit.slug)}/fix-kit.zip">Download Fix Kit (.zip)</a>

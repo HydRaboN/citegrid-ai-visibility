@@ -99,7 +99,7 @@ function renderHomePage({ auth, config }) {
       </form>
     </div>
 
-    <div id="liveAuditResult" class="hidden" style="text-align:left;"></div>
+    <div id="liveAuditResult" class="hidden" style="text-align:left;" data-score-note="${escHtml(t.scoreNote)}"></div>
   </section>
 
   <section class="section">
@@ -292,7 +292,7 @@ function renderHomePage({ auth, config }) {
     <div class="card">
       <details open style="margin-bottom:12px;">
         <summary><strong>Does CiteGrid inspect my site using real crawlers or fake LLM guesses?</strong></summary>
-        <p class="muted">Every audit fetches your real HTML, /robots.txt, /llms.txt, /llms-full.txt, and /.well-known/agent.json over HTTP and runs 100% deterministic parsers with zero hallucinated scores.</p>
+        <p class="muted">Every audit fetches your real HTML, /robots.txt, /llms.txt, /llms-full.txt, and /.well-known/agent.json over HTTP and runs deterministic parsers; no language model guesses the score. ${escHtml(t.scoreNote)}</p>
       </details>
       <details style="margin-bottom:12px;">
         <summary><strong>What if Cloudflare WAF blocks automated scanners?</strong></summary>
@@ -335,7 +335,7 @@ function renderReportPage({ audit, whiteLabelWorkspace, auth, config }) {
     .map((p) => {
       const checksHtml = Array.isArray(p.checks)
         ? `<ul style="margin:6px 0 0;padding-left:18px;font-size:0.8rem;" class="muted">${p.checks
-            .map((c) => `<li>${c.passed ? 'PASS' : 'MISS'}: ${escHtml(c.label)} (${c.points}/${c.maxPoints})</li>`)
+            .map((c) => `<li>${c.passed ? 'PASS' : c.optional ? 'OPTIONAL' : 'MISS'}: ${escHtml(c.label)} (${c.points}/${c.maxPoints})</li>`)
             .join('')}</ul>`
         : '';
       return `
@@ -403,9 +403,9 @@ function renderReportPage({ audit, whiteLabelWorkspace, auth, config }) {
   const content = `
   <section class="section">
     ${
-      proj
+      proj?.projectedGain > 0
         ? `<div class="card" style="background:rgba(16,185,129,0.08);border-color:rgba(16,185,129,0.4);margin-bottom:16px;padding:14px 18px;">
-            <strong>Projected Score After Deploying Fix Kit:</strong> ${proj.currentScore}/100 → <strong style="color:var(--accent);">${proj.projectedScore}/100 (Grade ${escHtml(proj.projectedGrade)}, +${proj.projectedGain} pts)</strong>
+            <strong>Projected Technical Score After Deploying Fix Kit:</strong> ${proj.currentScore}/100 → <strong style="color:var(--accent);">${proj.projectedScore}/100 (Grade ${escHtml(proj.projectedGrade)}, +${proj.projectedGain} pts)</strong>
           </div>`
         : ''
     }
@@ -422,6 +422,7 @@ function renderReportPage({ audit, whiteLabelWorkspace, auth, config }) {
             ${stack ? `<span class="badge badge-info" style="margin-left:6px;">${escHtml(stack)}</span>` : ''}
             <h1 style="margin:6px 0;font-size:2rem;text-align:left;">${escHtml(audit.domain)}</h1>
             <p class="muted" style="margin:0;">Target: ${escHtml(audit.targetUrl)} · Mode: ${escHtml(audit.inputMode)}</p>
+            <p class="muted score-note">${escHtml((DICT[auth.lang] || DICT.en).scoreNote)}</p>
           </div>
         </div>
         <div class="no-print" style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -550,6 +551,8 @@ function renderToolPage({ toolKey, auth, config }) {
         <div class="grid-2">
           <div>
             <label class="muted">Primary Origin URL</label><input id="tOrigin" value="https://acme.example.com" style="margin-bottom:12px;">
+            <label class="muted" for="tExisting">Your current robots.txt (optional, its rules are kept)</label>
+            <textarea id="tExisting" rows="5" style="margin-bottom:12px;" placeholder="User-agent: *&#10;Allow: /&#10;Disallow: /api/"></textarea>
             <label style="display:flex;align-items:center;gap:8px;margin-bottom:14px;">
               <input type="checkbox" id="tBlockTrain" checked style="width:auto;"> Block model-training scrapers (GPTBot, ClaudeBot, CCBot)
             </label>
@@ -567,6 +570,7 @@ function renderToolPage({ toolKey, auth, config }) {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               origin: document.getElementById('tOrigin').value,
+              existing: document.getElementById('tExisting').value,
               blockTraining: document.getElementById('tBlockTrain').checked
             })
           });
@@ -578,7 +582,7 @@ function renderToolPage({ toolKey, auth, config }) {
     'jsonld-entity-graph': {
       title: 'Free JSON-LD Entity Graph Builder — CiteGrid',
       heading: 'Linked JSON-LD Knowledge Graph Builder',
-      desc: 'Generate a zero-syntax-error @graph connecting Organization, WebSite, SoftwareApplication Offer, and FAQPage via @id.',
+      desc: 'Generate a zero-syntax-error @graph connecting Organization, WebSite, SoftwareApplication Offer, and FAQPage via @id. Use FAQPage only for questions visible on that page.',
       formHtml: `
         <div class="grid-2">
           <div>

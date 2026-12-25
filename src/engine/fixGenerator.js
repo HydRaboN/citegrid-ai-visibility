@@ -1,3 +1,6 @@
+import { buildSafeRobotsTxt } from './robotsAnalyzer.js';
+import { SCORE_NOTE } from './scoreNote.js';
+
 /**
  * Generates ready-to-deploy production Fix Kit files tailored to the audited site and stack.
  */
@@ -16,7 +19,7 @@ function getStackSpecificGuidance(stack = 'Custom HTML / SSR') {
   }
 }
 
-export function generateFixKit({ domain, targetUrl, htmlDoc, robots, schema }) {
+export function generateFixKit({ domain, targetUrl, htmlDoc, robots, llms, schema }) {
   const origin = (() => {
     try {
       return new URL(targetUrl).origin;
@@ -84,39 +87,13 @@ ${htmlDoc.visibleTextSample || summary}
 `;
 
   const sitemapLine = robots?.sitemaps?.[0] || `${origin}/sitemap.xml`;
-  const robotsTxt = `# CiteGrid AI-Search-Friendly robots.txt for ${domain}
-# Allows live AI Search & Citation bots while optionally restricting model-training scrapers.
-
-User-agent: OAI-SearchBot
-Allow: /
-
-User-agent: Claude-SearchBot
-Allow: /
-
-User-agent: PerplexityBot
-Allow: /
-
-User-agent: Google-Extended
-Allow: /
-
-# Optional: Block bulk model-training crawlers without hurting AI search visibility
-User-agent: GPTBot
-Disallow: /
-
-User-agent: ClaudeBot
-Disallow: /
-
-User-agent: CCBot
-Disallow: /
-
-User-agent: Applebot-Extended
-Disallow: /
-
-User-agent: *
-Allow: /
-
-Sitemap: ${sitemapLine}
-`;
+  // The site's own rules stay as they are; see buildSafeRobotsTxt for why.
+  const robotsTxt = buildSafeRobotsTxt({
+    existing: robots?.body,
+    sitemapUrl: sitemapLine,
+  });
+  // 404/410 means "there is none". Anything else (HTML mode, 403, 5xx) means we could not read it.
+  const robotsUnread = !robots?.exists && ![200, 404, 410].includes(robots?.status);
 
   const schemaGraphObj = {
     '@context': 'https://schema.org',
@@ -145,28 +122,6 @@ Sitemap: ${sitemapLine}
         isPartOf: { '@id': `${origin}/#website` },
         about: { '@id': `${origin}/#organization` },
       },
-      {
-        '@type': 'FAQPage',
-        '@id': `${origin}/#faq`,
-        mainEntity: [
-          {
-            '@type': 'Question',
-            name: `What does ${brandName} do?`,
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: summary,
-            },
-          },
-          {
-            '@type': 'Question',
-            name: `Where can AI agents and users find official documentation for ${brandName}?`,
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: `Official documentation and machine-readable grounding files are published at ${origin}/llms.txt and ${origin}/.well-known/agent.json.`,
-            },
-          },
-        ],
-      },
     ],
   };
 
@@ -189,6 +144,22 @@ Sitemap: ${sitemapLine}
   );
 
   const stackGuide = getStackSpecificGuidance(htmlDoc.detectedStack);
+  const robotsStep = robotsUnread
+    ? `Do not overwrite your live \`${origin}/robots.txt\` yet: it could not be read in this scan. Copy your existing Disallow rules into the generated file first.`
+    : robots?.exists
+      ? `Compare \`robots.txt\` with your live file, then upload it to \`${origin}/robots.txt\`. Your existing rules are kept${robots.blockedSearchBots?.length ? '; the blocked AI search bots are opened in a separate group that repeats them' : ''}.`
+      : `Upload \`robots.txt\` to \`${origin}/robots.txt\`.`;
+  const llmsStep =
+    llms?.llmsExists && llms.llmsSpecScore >= 75
+      ? `Keep your current \`${origin}/llms.txt\`: it already follows the spec. Use the generated \`llms.txt\` only as a reference${llms.llmsFullExists ? '' : ', and upload \`llms-full.txt\` next to it'}.`
+      : `Review \`llms.txt\` and \`llms-full.txt\`, then upload them to your public root (\`${origin}/llms.txt\`).`;
+  const faqStep = `FAQPage schema is not generated, because it must match questions visible on the page.${
+    schema.hasFaqItems
+      ? ' This page already has it.'
+      : htmlDoc.faqLinks?.length
+        ? ` Your FAQ page (${htmlDoc.faqLinks[0].path}) is the right place for it.`
+        : ' Add it on the page that shows your FAQ, if you have one.'
+  }`;
   const developerHandoff = `# CiteGrid Production Fix Kit — ${domain}
 
 Generated for: ${targetUrl}
@@ -197,11 +168,15 @@ Detected Tech Stack: ${htmlDoc.detectedStack || 'Custom HTML / SSR'}
 ## Tailored Deployment Instructions (${htmlDoc.detectedStack || 'Web'})
 ${stackGuide}
 
-## Quick Checklist (10 Minutes to 90+ AI Visibility Score)
-1. Upload \`robots.txt\` to \`${origin}/robots.txt\` (allows OAI-SearchBot, Claude-SearchBot, PerplexityBot).
-2. Upload \`llms.txt\` and \`llms-full.txt\` to your public root (\`${origin}/llms.txt\`).
-3. Upload \`agent.json\` to \`${origin}/.well-known/agent.json\`.
-4. Paste \`schema-graph.jsonld\` inside your site's \`<head>\` layout.
+## Quick Checklist
+1. ${robotsStep}
+2. ${llmsStep}
+3. Paste \`schema-graph.jsonld\` inside your site's \`<head>\` layout. If you already publish JSON-LD, merge the two and keep your own \`@id\` values.
+4. Optional: upload \`agent.json\` to \`${origin}/.well-known/agent.json\`. It is not a common standard yet and leaving it out costs no points.
+5. ${faqStep}
+
+## About the Score
+${SCORE_NOTE}
 `;
 
   return {
